@@ -8,8 +8,14 @@ Catapush 16.0.x is designed for Android 16.0 (API 36) and requires a minimum of 
 
 See the [migration guide](https://github.com/Catapush/catapush-docs/blob/master/AndroidSDK/DOCUMENTATION_ANDROID_SDK.md#migration-from-catapush-150x) to upgrade your integration.
 
+#### 16.0.1 (02/09/2026)
+- Updated third-party dependencies
+- Added R8 full-mode ProGuard consumer rules to improve compatibility with aggressive minification in app builds
+- Added downgrade database migrations to prevent database corruption when rolling back to a previous SDK version
+
 #### 16.0.0 (22/01/2026)
 - Compatibility with Android 16 (API 36)
+- Migrated from RxJava 2 to RxJava 3
 - Updated Kotlin to version 2.2.20
 - Updated AndroidX Core to 1.17.0
 - Updated Dagger to version 2.57.2
