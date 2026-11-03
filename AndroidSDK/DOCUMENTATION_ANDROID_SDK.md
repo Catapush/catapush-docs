@@ -813,9 +813,22 @@ Please note that the order of the modules in the list will be taken into account
 
 ## Migration from Catapush 15.0.x
 
-You won't need to update your previous Catapush 15.0.x integration in order to use Catapush 16.0.x. You simply need to set the Catapush SDK dependencies to the latest 16.0.x version in your app's `build.gradle` script.
+Catapush 16.0.x migrated from RxJava 2 to RxJava 3. To update your previous Catapush 15.0.x integration:
 
-Finally make sure to set your app's target SDK version to 36.
+1. Set the Catapush SDK dependencies to the latest 16.0.x version in your app's `build.gradle` script.
+2. Replace the RxJava 2 dependency with the RxJava 3 one:
+   ```groovy
+   // Remove: implementation 'io.reactivex.rxjava2:rxjava:<version>'
+   implementation 'io.reactivex.rxjava3:rxjava:3.1.12'
+   ```
+3. Update the imports of your RxJava catch-all error handler to the `io.reactivex.rxjava3` packages:
+   ```java
+   import io.reactivex.rxjava3.exceptions.UndeliverableException;
+   import io.reactivex.rxjava3.plugins.RxJavaPlugins;
+   ```
+   A handler registered on the RxJava 2 `io.reactivex.plugins.RxJavaPlugins` class won't receive the errors emitted by the Catapush SDK. See [RxJava catch-all error handler](#rxjava-catch-all-error-handler) for the full implementation.
+4. Set your app's minimum SDK version to 23 or higher (it was 21 in Catapush 15.0.x).
+5. Set your app's target SDK version to 36.
 
 ## Migration from Catapush 14.0.x
 
