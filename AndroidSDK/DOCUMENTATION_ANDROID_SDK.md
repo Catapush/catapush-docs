@@ -492,9 +492,14 @@ For more detailed information, refer to the official [Notification runtime permi
 
 #### RxJava catch-all error handler
 
-Catapush depends internally on RxJava. Since RxJava2 it's required for the app that includes the SDK to define a global error handler that prevents your app from crashing if any unhandleable error occurs in the library.
+Catapush depends internally on RxJava 3. Since RxJava 2 it's required for the app that includes the SDK to define a global error handler that prevents your app from crashing if any unhandleable error occurs in the library.
+
+The handler must be registered on the RxJava 3 `RxJavaPlugins` class: make sure your imports reference the `io.reactivex.rxjava3` packages. A handler registered on the RxJava 2 `io.reactivex.plugins.RxJavaPlugins` class won't receive the errors emitted by the Catapush SDK.
 
 ```java
+import io.reactivex.rxjava3.exceptions.UndeliverableException;
+import io.reactivex.rxjava3.plugins.RxJavaPlugins;
+
 private void setupRxErrorHandler() {
     RxJavaPlugins.setErrorHandler(e -> {
         if (e instanceof UndeliverableException) {
@@ -527,7 +532,7 @@ private void setupRxErrorHandler() {
 }
 ```
 
-See RxJava official docs [What's different in 2.0 - error handling](https://github.com/ReactiveX/RxJava/wiki/What's-different-in-2.0#error-handling) for more information.
+See RxJava official docs [What's different in 2.0 - error handling](https://github.com/ReactiveX/RxJava/wiki/What's-different-in-2.0#error-handling) and [What's different in 3.0](https://github.com/ReactiveX/RxJava/wiki/What's-different-in-3.0) for more information.
 
 #### Start
 
