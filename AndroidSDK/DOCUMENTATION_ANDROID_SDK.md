@@ -496,6 +496,12 @@ Catapush depends internally on RxJava 3. Since RxJava 2 it's required for the ap
 
 The handler must be registered on the RxJava 3 `RxJavaPlugins` class: make sure your imports reference the `io.reactivex.rxjava3` packages. A handler registered on the RxJava 2 `io.reactivex.plugins.RxJavaPlugins` class won't receive the errors emitted by the Catapush SDK.
 
+To register the handler, your app must declare the RxJava 3 dependency in the dependencies block of the `app/build.gradle` file:
+
+```groovy
+implementation 'io.reactivex.rxjava3:rxjava:3.1.12'
+```
+
 ```java
 import io.reactivex.rxjava3.exceptions.UndeliverableException;
 import io.reactivex.rxjava3.plugins.RxJavaPlugins;
