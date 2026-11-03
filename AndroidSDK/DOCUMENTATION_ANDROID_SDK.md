@@ -503,6 +503,10 @@ implementation 'io.reactivex.rxjava3:rxjava:3.1.12'
 ```
 
 ```java
+import android.util.Log;
+
+import java.io.IOException;
+
 import io.reactivex.rxjava3.exceptions.UndeliverableException;
 import io.reactivex.rxjava3.plugins.RxJavaPlugins;
 
@@ -533,7 +537,7 @@ private void setupRxErrorHandler() {
             return;
         }
         // Log this to your analytics platform
-        Log.e(MyApplication.class.getCanonicalName(), e.getMessage());
+        Log.e(MyApplication.class.getCanonicalName(), "Undeliverable RxJava error", e);
     });
 }
 ```
