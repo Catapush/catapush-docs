@@ -22,6 +22,7 @@
     * [Google Mobile Services Gradle plugin configuration](#google-mobile-services-gradle-plugin-configuration)
     * [Use the GMS module in `Catapush.init(…)`](#use-the-gms-module-in-catapushinit)
     * [OPTIONAL: integrate Catapush GMS with a pre-existent `FirebaseMessagingService`](#optional-integrate-catapush-gms-with-a-pre-existent-firebasemessagingservice)
+    * [OPTIONAL: Firebase Installation ID mode](#optional-firebase-installation-id-mode)
 * [Huawei Mobile Services (HMS) module](#huawei-mobile-services-hms-module)
     * [Huawei Push Kit prerequisites](#huawei-push-kit-prerequisites)
     * [Pick the right HMS artifact](#pick-the-right-hms-artifact)
@@ -420,7 +421,7 @@ Catapush.init(
 
 ### OPTIONAL: integrate Catapush GMS with a pre-existent `FirebaseMessagingService`
 
-If your app already declares its own `FirebaseMessagingService`, forward Catapush wakeups and token refreshes manually:
+If your app already declares its own `FirebaseMessagingService`, forward Catapush wakeups, token refreshes and registrations manually. Only one `FirebaseMessagingService` receives the FCM events, so yours replaces `CatapushFirebaseMessagingService`:
 
 ```kotlin
 class YourFirebaseMessagingService : FirebaseMessagingService() {
@@ -437,10 +438,48 @@ class YourFirebaseMessagingService : FirebaseMessagingService() {
         CatapushGms.handleFcmNewToken(refreshedToken)
         // Your own token handling logic
     }
+
+    override fun onRegistered(installationId: String) {
+        CatapushGms.handleFcmRegistered(installationId)
+        // Your own registration handling logic
+    }
 }
 ```
 
 The wakeup data key is `ICatapush.KEY_CATAPUSH_WAKEUP` (the value `"catapush_wake"`).
+
+FCM calls `onNewToken` by default and `onRegistered` only in [Firebase Installation ID mode](#optional-firebase-installation-id-mode). Forward both, so your service keeps working if you enable that mode later: in Installation ID mode forwarding `onRegistered` is required.
+
+### OPTIONAL: Firebase Installation ID mode
+
+Starting from `firebase-messaging` 25.1, Firebase can register the app with its Firebase Installation ID instead of the FCM registration token. You enable this mode for your whole app with this metadata tag in the `<application>` block of your `AndroidManifest.xml`:
+
+```xml
+<meta-data
+    android:name="firebase_messaging_installation_id_enabled"
+    android:value="true" />
+```
+
+The SDK supports both modes and detects the one in use from this tag. In Installation ID mode:
+
+* Firebase disables `FirebaseMessaging.getToken()`, and FCM delivers the registered identifier only to `FirebaseMessagingService.onRegistered(installationId)`.
+* When the SDK doesn't have the identifier yet (for example at the first start), it calls `FirebaseMessaging.register()` and waits for `onRegistered`. It does this even if you disabled FCM auto-init (`firebase_messaging_auto_init_enabled=false`).
+* With Google Play Services older than 26.12, the value FCM delivers to `onRegistered` is a registration token rather than the Firebase Installation ID. Always forward the value you receive unchanged: don't read the ID from `FirebaseInstallations` instead.
+
+**`onRegistered` must reach the SDK.** If you use `CatapushFirebaseMessagingService`, there's nothing to do. If you declare your own `FirebaseMessagingService`, it must forward `onRegistered` to `CatapushGms.handleFcmRegistered(installationId)`, as in the [example above](#optional-integrate-catapush-gms-with-a-pre-existent-firebasemessagingservice). Otherwise the SDK never gets the identifier and Catapush can't deliver messages while your app is not running.
+
+The SDK checks this in two ways:
+
+1. **At start.** `Catapush.start(…)` fails, through the `failure` method of its callback, with a `LibraryConfigurationException` with reason code `INVALID_CONFIGURATION` (1) if the `FirebaseMessagingService` that receives the FCM events doesn't override `onRegistered`, in its own class or in a superclass. The exception message names the service, for example:
+
+    ```
+    Firebase Installation ID mode is enabled (firebase_messaging_installation_id_enabled=true) but
+    com.example.YourFirebaseMessagingService doesn't override onRegistered(String): forward it to
+    CatapushGms.handleFcmRegistered(installationId), or use CatapushFirebaseMessagingService,
+    otherwise push notifications can't be delivered
+    ```
+
+2. **While waiting for the identifier.** The start check can't verify what your override does. If `onRegistered` doesn't deliver the identifier to the SDK within 30 seconds of `FirebaseMessaging.register()`, the SDK reports a `PushServicesException` to `onPushServicesError(…)` (see [Handling client-side push services errors](#handling-client-side-push-services-errors)) with platform `GMS_FID`, error code `10` (`ConnectionResult.DEVELOPER_ERROR`) and `isUserResolvable` `false`. It's a configuration error, not something the user can fix: log it so you notice it during development.
 
 ## Huawei Mobile Services (HMS) module
 

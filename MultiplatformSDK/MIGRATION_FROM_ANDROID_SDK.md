@@ -35,6 +35,7 @@ The migration consists of one build-time change (artifact coordinates) and a sma
 | Counts and channel list | callback-based `getChannelList(callback)`, `countMessages(callback)`, `countUnreadMessages(callback)` → `Flow`-returning equivalents (`getChannelList()`, `countMessages()`, `countUnreadMessages(channel?)`) |
 | Send and attachments | the dedicated `sendFile(…)` overloads are removed; attachments are now passed via the `attachmentUri` parameter of `sendMessage(…)` |
 | Wakeup data key | `Catapush.KEY_CATAPUSH_WAKEUP` → `ICatapush.KEY_CATAPUSH_WAKEUP` (relevant only if you have a custom `FirebaseMessagingService` or `HmsMessageService` that forwards wakeups to Catapush) |
+| Firebase Installation ID mode | if your manifest sets `firebase_messaging_installation_id_enabled=true` and you have a custom `FirebaseMessagingService`, it must also forward `onRegistered(installationId)` to `CatapushGms.handleFcmRegistered(installationId)`, otherwise `start()` fails with a `LibraryConfigurationException` |
 
 The rest of this guide walks through each step.
 
@@ -264,6 +265,7 @@ Most of the public API is preserved with the same name and meaning. A handful of
 * **`logout(callback?)` accepts a nullable callback** — pass `null` if you do not need a completion notification.
 * **`enableLog(logger?)`** — accepts an optional `ICatapushLogger` to redirect SDK log output to a custom destination (Crashlytics, Sentry, etc.).
 * **`deleteMessage(messageId)`** — single-message deletion by ID.
+* **Firebase Installation ID mode** — the SDK supports apps that set the `firebase_messaging_installation_id_enabled` `<meta-data>` to `true` (available from `firebase-messaging` 25.1). In this mode a custom `FirebaseMessagingService` must forward `onRegistered(installationId)` to **`CatapushGms.handleFcmRegistered(installationId)`**, and `start()` fails with a `LibraryConfigurationException` if the service doesn't override `onRegistered`. See [Firebase Installation ID mode](DOCUMENTATION_MULTIPLATFORM_SDK_ANDROID.md#optional-firebase-installation-id-mode) in the Android integration guide.
 
 **Removed:**
 
