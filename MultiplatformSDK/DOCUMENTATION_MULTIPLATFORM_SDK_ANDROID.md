@@ -702,19 +702,31 @@ If the GMS or HMS client libraries on the device are unavailable or out of date,
 
 ```kotlin
 override fun onPushServicesError(error: PushServicesException) {
-    if (PushPlatformType.GMS.name == error.platform && error.isUserResolvable) {
-        val gmsAvailability = GoogleApiAvailability.getInstance()
-        gmsAvailability.setDefaultNotificationChannelId(this@MyApplication, NOTIFICATION_CHANNEL_ID)
-        gmsAvailability.showErrorNotification(this@MyApplication, error.errorCode)
-    } else if (PushPlatformType.HMS.name == error.platform && error.isUserResolvable) {
-        HuaweiApiAvailability.getInstance().showErrorNotification(
-            this@MyApplication, error.errorCode
-        )
+    when (error.platform) {
+        // The GMS adapter reports GMS_FCM_TOKEN, or GMS_FID in Firebase Installation ID mode
+        PushPlatformType.GMS_FCM_TOKEN.name, PushPlatformType.GMS_FID.name -> {
+            if (error.isUserResolvable) {
+                val gmsAvailability = GoogleApiAvailability.getInstance()
+                gmsAvailability.setDefaultNotificationChannelId(this@MyApplication, NOTIFICATION_CHANNEL_ID)
+                gmsAvailability.showErrorNotification(this@MyApplication, error.errorCode)
+            } else {
+                Log.e("Catapush", "Push services error: $error")
+            }
+        }
+        PushPlatformType.HMS.name -> {
+            if (error.isUserResolvable) {
+                HuaweiApiAvailability.getInstance().showErrorNotification(
+                    this@MyApplication, error.errorCode
+                )
+            } else {
+                Log.e("Catapush", "Push services error: $error")
+            }
+        }
     }
 }
 ```
 
-If you only depend on one of the two adapters, drop the corresponding branch.
+`error.platform` is the name of the `PushPlatformType` of the adapter that reported the error. Errors that the user can't resolve, such as the [Firebase Installation ID mode](#optional-firebase-installation-id-mode) configuration error, are worth logging. If you only depend on one of the two adapters, drop the corresponding branch.
 
 ### Notification visualization
 
