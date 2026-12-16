@@ -523,7 +523,22 @@ Catapush.shared.sendMessage(
 )
 ```
 
-The MIME type is inferred from the file extension; if you need to control it explicitly, write the file with the correct extension (`.jpg`, `.pdf`, …).
+The backend detects the file type from its content, not from its name, and accepts:
+
+* images: JPEG, PNG, GIF, WebP, BMP, HEIC/HEIF, AVIF;
+* documents: PDF, plain text, CSV, RTF, XML, Word, Excel and PowerPoint (both the pre-2007 and the current formats);
+* audio: MP3, WAV, M4A, AMR, Ogg/Opus, AAC;
+* video: MP4, QuickTime, AVI, 3GP, WebM.
+
+The maximum size is **8 MB**. Until the upload, the SDK infers the media type from the file extension; afterwards `message.file.type` is the type the backend detected.
+
+When the upload fails, the callback's `failure` receives a `CatapushFileUploadError` with one of these reason codes:
+
+| reasonCode | Description | Suggested strategy |
+|---|---|---|
+| 54000 = `UPLOAD_FILE_REJECTED` | The backend rejected the file for another reason, given in the error message. | Log the message; don't retry the same file. |
+| 54001 = `UPLOAD_FILE_MAX_SIZE_EXCEEDED` | The file is bigger than 8 MB. | Ask the user for a smaller file. |
+| 54002 = `UPLOAD_FILE_TYPE_NOT_SUPPORTED` | The backend doesn't accept this type of file (e.g. SVG, HTML, ZIP, or an empty file). | Tell the user that this type of file can't be sent. |
 
 ### Automatic message deletion (TTL)
 

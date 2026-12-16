@@ -11,6 +11,22 @@ If you are coming from a previous SDK, follow the dedicated migration guide for 
 * [Migrating from Catapush Android SDK 16.0.x](MIGRATION_FROM_ANDROID_SDK.md)
 * [Migrating from `catapush-ios-sdk-pod`](MIGRATION_FROM_IOS_SDK.md)
 
+### Unreleased
+
+#### Breaking changes
+
+* UI: `ChatListAction.OnAttachedImageTap`, `OnAttachedPdfTap` and `OnAttachedTxtTap` are replaced by `ChatListAction.OnAttachmentTap(file, kind)`, sent for every kind of attachment. `kind` is the new `AttachmentKind`; `file.type` is the attachment's media type.
+
+#### Added
+
+* `CatapushFileUploadError.UPLOAD_FILE_TYPE_NOT_SUPPORTED` (54002) and `UPLOAD_FILE_REJECTED` (54000), see "Send attachments" in the [Android](DOCUMENTATION_MULTIPLATFORM_SDK_ANDROID.md#send-attachments) and iOS guides.
+* UI: chat bubbles show every attachment the backend accepts: documents, spreadsheets, presentations, audio, video and other files get a row with an icon, the file name and the file size.
+
+#### Changed
+
+* The media type of a sent attachment is the one the backend detects from the file content.
+* `UPLOAD_FILE_MAX_SIZE_EXCEEDED` (54001) is reported only for files bigger than 8 MB: a file of a type the backend doesn't accept was reported as too big.
+
 ### 1.0.0 (Pre-release)
 
 This release is currently in **alpha**. The latest published artifact is `1.0.0-alpha5`. APIs are stable enough to integrate against, but minor adjustments are still possible until the GA release.

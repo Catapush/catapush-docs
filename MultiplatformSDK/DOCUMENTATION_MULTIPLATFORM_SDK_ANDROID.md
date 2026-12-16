@@ -40,6 +40,7 @@
     * [Sending read receipts manually](#sending-read-receipts-manually)
     * [Conversation channels](#conversation-channels)
     * [Load and display message attachments](#load-and-display-message-attachments)
+    * [Send attachments](#send-attachments)
     * [Automatic message deletion (TTL)](#automatic-message-deletion-ttl)
     * [Logout and clear data](#logout-and-clear-data)
     * [Transform incoming messages before persisting them](#transform-incoming-messages-before-persisting-them)
@@ -631,7 +632,8 @@ private fun ChatScreen() {
     val filePickerLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
-        uri?.also { messageComposerState.setAttachment(it.path) }
+        // Pass the whole content:// URI, not just its path
+        uri?.also { messageComposerState.setAttachment(it.toString()) }
     }
 
     ChatList(
@@ -641,13 +643,13 @@ private fun ChatScreen() {
         onAction = { action ->
             when (action) {
                 is ChatListAction.OnAttach ->
-                    filePickerLauncher.launch(arrayOf("image/*", "application/pdf", "text/plain"))
+                    // Some of the types the backend accepts, see "Send attachments"
+                    filePickerLauncher.launch(arrayOf("image/*", "audio/*", "video/*", "application/pdf", "text/plain"))
                 is ChatListAction.OnMessageDelete ->
                     Catapush.deleteMessage(action.message.id)
-                is ChatListAction.OnAttachedImageTap,
-                is ChatListAction.OnAttachedPdfTap,
-                is ChatListAction.OnAttachedTxtTap -> {
-                    // Open the file with an external viewer using the URI on action.file
+                is ChatListAction.OnAttachmentTap -> {
+                    // Open action.file with an external viewer. action.kind tells how the bubble
+                    // showed it (IMAGE, PDF, DOCUMENT, AUDIO, VIDEO, …), action.file.type its media type
                 }
                 is ChatListAction.OnMessageTap,
                 is ChatListAction.OnMessageLongPress,
@@ -839,16 +841,37 @@ Glide.with(context).load(message.file().remoteUri()).into(imageView)
 
 Outgoing messages with attachments expose a local URI (`message.file().localUri()`) — prefer that when available.
 
-To open a non-image attachment (e.g. a PDF) in an external app:
+`message.file().type()` is the attachment's media type, as detected by the backend from the file content. To open a non-image attachment (e.g. a PDF) in an external app:
 
 ```kotlin
 val intent = Intent(Intent.ACTION_VIEW).apply {
-    setDataAndType(uri, "application/pdf")
+    setDataAndType(uri, message.file().type() ?: "*/*")
     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
 }
 runCatching { context.startActivity(Intent.createChooser(intent, "Open file")) }
     .onFailure { Toast.makeText(context, "No app available to open this file", Toast.LENGTH_SHORT).show() }
 ```
+
+### Send attachments
+
+Pass the attachment's URI (e.g. the `content://` URI returned by the system file picker) as the `attachmentUri` of `sendMessage(…)`. The SDK uploads the file before sending the message.
+
+The backend detects the file type from its content, not from its name or the type reported by the app, and accepts:
+
+* images: JPEG, PNG, GIF, WebP, BMP, HEIC/HEIF, AVIF;
+* documents: PDF, plain text, CSV, RTF, XML, Word, Excel and PowerPoint (both the pre-2007 and the current formats);
+* audio: MP3, WAV, M4A, AMR, Ogg/Opus, AAC;
+* video: MP4, QuickTime, AVI, 3GP, WebM.
+
+The maximum size is **8 MB**. The media type of a sent attachment (`message.file().type()`) is the one the backend detected.
+
+When the upload fails, the `failure` method of the `sendMessage(…)` callback receives a `CatapushFileUploadError` with one of these reason codes:
+
+| reasonCode | Description | Suggested strategy |
+|---|---|---|
+| 54000 = `UPLOAD_FILE_REJECTED` | The backend rejected the file for another reason, given in the exception message. | Log the message; don't retry the same file. |
+| 54001 = `UPLOAD_FILE_MAX_SIZE_EXCEEDED` | The file is bigger than 8 MB. | Ask the user for a smaller file. |
+| 54002 = `UPLOAD_FILE_TYPE_NOT_SUPPORTED` | The backend doesn't accept this type of file (e.g. SVG, HTML, ZIP, or an empty file). | Tell the user that this type of file can't be sent. |
 
 ### Automatic message deletion (TTL)
 
