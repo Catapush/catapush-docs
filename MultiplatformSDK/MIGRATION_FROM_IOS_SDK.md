@@ -219,6 +219,7 @@ class MyCatapushEventDelegate: ICatapushEventDelegate {
     func onMessageOpenedConfirmed(message: CatapushMessage)      { /* … */ }
     func onMessageSent(message: CatapushMessage)                 { /* … */ }
     func onMessageSentConfirmed(message: CatapushMessage)        { /* … */ }
+    func onMessageSendFailed(message: CatapushMessage, error: KotlinThrowable) { /* … */ }
 }
 ```
 
@@ -232,7 +233,7 @@ Mapping from the previous protocols:
 | (not exposed as a delegate callback in the previous pod) | `onConnecting()` |
 | `libraryDidReceiveMessageIP:` | `onMessageReceived(message:)` (and `onMessageReceivedConfirmed(message:)` after the server ack) |
 | `libraryDidSendMessage:` | `onMessageSent(message:)` (and `onMessageSentConfirmed(message:)` after the server ack) |
-| `libraryDidFailToSendMessage:` | the failure surfaces through the `Callback<Boolean>` passed to `sendMessage(…)` |
+| `libraryDidFailToSendMessage:` | `onMessageSendFailed(message:error:)`; the failure also reaches the callback passed to `sendMessage(…)` |
 
 The `RecoverableErrorCallback` and `Callback` protocols passed to `start(…)` and `stop(…)` follow the same shape as Android: `success`, `warning` (recoverable, with retry expected), and `failure` (irrecoverable).
 

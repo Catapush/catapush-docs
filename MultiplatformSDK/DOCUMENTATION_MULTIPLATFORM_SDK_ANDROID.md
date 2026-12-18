@@ -40,6 +40,7 @@
     * [Sending read receipts manually](#sending-read-receipts-manually)
     * [Conversation channels](#conversation-channels)
     * [Load and display message attachments](#load-and-display-message-attachments)
+    * [Send messages](#send-messages)
     * [Send attachments](#send-attachments)
     * [Automatic message deletion (TTL)](#automatic-message-deletion-ttl)
     * [Logout and clear data](#logout-and-clear-data)
@@ -149,6 +150,7 @@ class MyApplication : Application() {
             override fun onMessageOpenedConfirmed(message: CatapushMessage) { /* … */ }
             override fun onMessageSent(message: CatapushMessage) { /* … */ }
             override fun onMessageSentConfirmed(message: CatapushMessage) { /* … */ }
+            override fun onMessageSendFailed(message: CatapushMessage, error: Throwable) { /* … */ }
         }
 
         val intentProvider = ICatapushNotificationIntentProvider { message, context ->
@@ -647,6 +649,10 @@ private fun ChatScreen() {
                     filePickerLauncher.launch(arrayOf("image/*", "audio/*", "video/*", "application/pdf", "text/plain"))
                 is ChatListAction.OnMessageDelete ->
                     Catapush.deleteMessage(action.message.id)
+                is ChatListAction.OnMessageResend -> {
+                    // "Retry" on a message that couldn't be sent: ask the user to confirm (the
+                    // message could be duplicated), then call Catapush.resendMessage(action.message.id)
+                }
                 is ChatListAction.OnAttachmentTap -> {
                     // Open action.file with an external viewer. action.kind tells how the bubble
                     // showed it (IMAGE, PDF, DOCUMENT, AUDIO, VIDEO, …), action.file.type its media type
@@ -852,9 +858,47 @@ runCatching { context.startActivity(Intent.createChooser(intent, "Open file")) }
     .onFailure { Toast.makeText(context, "No app available to open this file", Toast.LENGTH_SHORT).show() }
 ```
 
+### Send messages
+
+`sendMessage(…)` stores the message before sending it, so it appears in the history right away. An outgoing message goes through these states (`message.state()`):
+
+| State | Meaning |
+|---|---|
+| `ENQUEUED` | Stored on the device, not sent yet. Includes the attachment upload. The ID is a temporary local ID. |
+| `SENT` | The SDK is posting the message: the backend hasn't confirmed it yet. |
+| `SENT_CONFIRMED` | The backend accepted the message. The message now has its permanent ID. |
+| `SEND_FAILED` | The message couldn't be sent, or the outcome is unknown (e.g. a timeout). The SDK doesn't retry it by itself. |
+
+When the backend confirms the message, the SDK replaces it in the history with the same message carrying the permanent ID. Reply only to messages with a permanent ID: the optional UI module disables the reply action on the other ones.
+
+Messages sent without a connection stay `ENQUEUED`: the SDK sends them, one at a time, when the connection is available again, also after the app is restarted.
+
+The callback receives the stored message:
+
+```kotlin
+Catapush.sendMessage(
+    message = "Hello",
+    callback = object : Callback<CatapushMessage> {
+        override fun success(response: CatapushMessage) {
+            // SENT_CONFIRMED: the backend accepted it (response.id is the permanent ID)
+            // ENQUEUED: queued, the SDK will send it (response.id is the temporary local ID)
+        }
+
+        override fun failure(irrecoverableError: Throwable) {
+            // The message is SEND_FAILED, or OutgoingMessageNotSavedException: it couldn't
+            // even be stored, nothing was sent and the app can offer to recover the draft
+        }
+    }
+)
+```
+
+The event delegate reports the following steps: `onMessageSent` when the SDK starts posting a message, `onMessageSentConfirmed` with the permanent ID, `onMessageSendFailed` with the cause of a failure.
+
+To send a `SEND_FAILED` message again, call `Catapush.resendMessage(messageId, callback)`. Ask the user to confirm first: if the first attempt reached the backend but its response was lost (e.g. after a timeout), the message is delivered twice. Otherwise the user can delete the message.
+
 ### Send attachments
 
-Pass the attachment's URI (e.g. the `content://` URI returned by the system file picker) as the `attachmentUri` of `sendMessage(…)`. The SDK uploads the file before sending the message.
+Pass the attachment's URI (e.g. the `content://` URI returned by the system file picker) as the `attachmentUri` of `sendMessage(…)`. The SDK copies the file into its private storage when the message is queued and then uploads the copy: the app doesn't need to keep its file. The copy stays with the message and is deleted with it.
 
 The backend detects the file type from its content, not from its name or the type reported by the app, and accepts:
 
@@ -865,13 +909,14 @@ The backend detects the file type from its content, not from its name or the typ
 
 The maximum size is **8 MB**. The media type of a sent attachment (`message.file().type()`) is the one the backend detected.
 
-When the upload fails, the `failure` method of the `sendMessage(…)` callback receives a `CatapushFileUploadError` with one of these reason codes:
+When the attachment can't be sent, the message becomes `SEND_FAILED` and the `failure` method of the `sendMessage(…)` callback receives a `CatapushFileUploadError` with one of these reason codes:
 
 | reasonCode | Description | Suggested strategy |
 |---|---|---|
 | 54000 = `UPLOAD_FILE_REJECTED` | The backend rejected the file for another reason, given in the exception message. | Log the message; don't retry the same file. |
 | 54001 = `UPLOAD_FILE_MAX_SIZE_EXCEEDED` | The file is bigger than 8 MB. | Ask the user for a smaller file. |
 | 54002 = `UPLOAD_FILE_TYPE_NOT_SUPPORTED` | The backend doesn't accept this type of file (e.g. SVG, HTML, ZIP, or an empty file). | Tell the user that this type of file can't be sent. |
+| 54003 = `UPLOAD_FILE_NOT_READABLE` | The file can't be read (e.g. the permission to read it was revoked), detected on the device. | Ask the user to pick the file again. |
 
 ### Automatic message deletion (TTL)
 

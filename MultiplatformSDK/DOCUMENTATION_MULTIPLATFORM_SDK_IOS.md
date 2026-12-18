@@ -25,6 +25,7 @@
     * [Notification visualization toggles](#notification-visualization-toggles)
     * [Sending read receipts manually](#sending-read-receipts-manually)
     * [Conversation channels and message queries](#conversation-channels-and-message-queries)
+    * [Send messages](#send-messages)
     * [Load and display message attachments](#load-and-display-message-attachments)
     * [Automatic message deletion (TTL)](#automatic-message-deletion-ttl)
     * [Logout and clear data](#logout-and-clear-data)
@@ -209,6 +210,7 @@ private class ExtensionEventDelegate: ICatapushEventDelegate {
     func onMessageOpenedConfirmed(message: CatapushMessage) {}
     func onMessageSent(message: CatapushMessage) {}
     func onMessageSentConfirmed(message: CatapushMessage) {}
+    func onMessageSendFailed(message: CatapushMessage, error: KotlinThrowable) {}
 }
 ```
 
@@ -292,6 +294,7 @@ class MyCatapushEventDelegate: ICatapushEventDelegate {
     func onMessageOpenedConfirmed(message: CatapushMessage)      { /* … */ }
     func onMessageSent(message: CatapushMessage)                 { /* … */ }
     func onMessageSentConfirmed(message: CatapushMessage)        { /* … */ }
+    func onMessageSendFailed(message: CatapushMessage, error: KotlinThrowable) { /* … */ }
 }
 ```
 
@@ -489,6 +492,44 @@ Task {
 }
 ```
 
+### Send messages
+
+`sendMessage(…)` stores the message before sending it, so it appears in the history right away. An outgoing message goes through these states (`message.state`):
+
+| State | Meaning |
+|---|---|
+| `ENQUEUED` | Stored on the device, not sent yet. Includes the attachment upload. The ID is a temporary local ID. |
+| `SENT` | The SDK is posting the message: the backend hasn't confirmed it yet. |
+| `SENT_CONFIRMED` | The backend accepted the message. The message now has its permanent ID. |
+| `SEND_FAILED` | The message couldn't be sent, or the outcome is unknown (e.g. a timeout). The SDK doesn't retry it by itself. |
+
+When the backend confirms the message, the SDK replaces it in the history with the same message carrying the permanent ID. Reply only to messages with a permanent ID.
+
+Messages sent without a connection stay `ENQUEUED`: the app sends them, one at a time, when the connection is available again, also after a relaunch. The Notification Service Extension doesn't send them.
+
+The callback receives the stored message:
+
+```swift
+class SendCallback: Callback {
+    func success(response: Any?) {
+        guard let message = response as? CatapushMessage else { return }
+        // SENT_CONFIRMED: the backend accepted it (message.id is the permanent ID)
+        // ENQUEUED: queued, the SDK will send it (message.id is the temporary local ID)
+    }
+    func failure(irrecoverableError: KotlinThrowable) {
+        // The message is SEND_FAILED, or OutgoingMessageNotSavedException: it couldn't
+        // even be stored, nothing was sent and the app can offer to recover the draft
+    }
+}
+
+Catapush.shared.sendMessage(message: "Hello", subject: nil, channel: nil,
+    inReplyToMessageId: nil, attachmentUri: nil, callback: SendCallback())
+```
+
+The event delegate reports the following steps: `onMessageSent` when the SDK starts posting a message, `onMessageSentConfirmed` with the permanent ID, `onMessageSendFailed` with the cause of a failure.
+
+To send a `SEND_FAILED` message again, call `Catapush.shared.resendMessage(messageId:callback:)`. Ask the user to confirm first: if the first attempt reached the backend but its response was lost (e.g. after a timeout), the message is delivered twice. Otherwise the user can delete the message.
+
 ### Load and display message attachments
 
 If a message includes an attachment, its remote URL is available at `message.file.remoteUri`. Outgoing messages with attachments also expose a local URI (`message.file.localUri`) — prefer that when available.
@@ -507,7 +548,7 @@ URLSession.shared.dataTask(with: url) { data, _, _ in
 }.resume()
 ```
 
-To send an attachment, write the data to a file in the app sandbox and pass the resulting file URL string to `sendMessage(…)`:
+To send an attachment, write the data to a file in the app sandbox and pass the resulting file URL string to `sendMessage(…)`. The SDK copies the file into its private storage (excluded from the backups) when the message is queued and then uploads the copy: the app doesn't need to keep its file, even a temporary one. The copy stays with the message and is deleted with it.
 
 ```swift
 let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("photo.jpg")
@@ -532,13 +573,14 @@ The backend detects the file type from its content, not from its name, and accep
 
 The maximum size is **8 MB**. Until the upload, the SDK infers the media type from the file extension; afterwards `message.file.type` is the type the backend detected.
 
-When the upload fails, the callback's `failure` receives a `CatapushFileUploadError` with one of these reason codes:
+When the attachment can't be sent, the message becomes `SEND_FAILED` and the callback's `failure` receives a `CatapushFileUploadError` with one of these reason codes:
 
 | reasonCode | Description | Suggested strategy |
 |---|---|---|
 | 54000 = `UPLOAD_FILE_REJECTED` | The backend rejected the file for another reason, given in the error message. | Log the message; don't retry the same file. |
 | 54001 = `UPLOAD_FILE_MAX_SIZE_EXCEEDED` | The file is bigger than 8 MB. | Ask the user for a smaller file. |
 | 54002 = `UPLOAD_FILE_TYPE_NOT_SUPPORTED` | The backend doesn't accept this type of file (e.g. SVG, HTML, ZIP, or an empty file). | Tell the user that this type of file can't be sent. |
+| 54003 = `UPLOAD_FILE_NOT_READABLE` | The file can't be read, detected on the device. | Ask the user to pick the file again. |
 
 ### Automatic message deletion (TTL)
 

@@ -15,17 +15,31 @@ If you are coming from a previous SDK, follow the dedicated migration guide for 
 
 #### Breaking changes
 
+* Outgoing messages follow the states `ENQUEUED` → `SENT` → `SENT_CONFIRMED`, or `SEND_FAILED` (new). A sent message appears in the history right away with a temporary local ID, replaced by the permanent ID when the backend confirms it. A send that fails leaves a `SEND_FAILED` message, which the SDK doesn't retry by itself. See "Send messages" in the [Android](DOCUMENTATION_MULTIPLATFORM_SDK_ANDROID.md#send-messages) and [iOS](DOCUMENTATION_MULTIPLATFORM_SDK_IOS.md#send-messages) guides.
+* The `sendMessage(…)` callback receives the stored message (`Callback<CatapushMessage>` instead of `Callback<Boolean>`): `SENT_CONFIRMED` with the permanent ID, or `ENQUEUED` with the temporary local ID when it's queued.
+* `ICatapushEventDelegate.onMessageSendFailed(message, error)`: every event delegate must implement it.
+* UI: `FilePermissionsHelper` is removed: the SDK copies the attachments.
 * UI: `ChatListAction.OnAttachedImageTap`, `OnAttachedPdfTap` and `OnAttachedTxtTap` are replaced by `ChatListAction.OnAttachmentTap(file, kind)`, sent for every kind of attachment. `kind` is the new `AttachmentKind`; `file.type` is the attachment's media type.
 
 #### Added
 
-* `CatapushFileUploadError.UPLOAD_FILE_TYPE_NOT_SUPPORTED` (54002) and `UPLOAD_FILE_REJECTED` (54000), see "Send attachments" in the [Android](DOCUMENTATION_MULTIPLATFORM_SDK_ANDROID.md#send-attachments) and iOS guides.
+* Messages sent without a connection stay `ENQUEUED` and are sent when the connection is available again, also after the app is restarted.
+* `resendMessage(messageId, callback)`: sends a `SEND_FAILED` message again. It can create a duplicate: ask the user to confirm first.
+* `OutgoingMessageNotSavedException`: the message couldn't even be stored, and nothing was sent.
+* `ICatapushEventDelegate.onMessageSendFailed(message, error)`, and `onMessageSent` is called when the SDK starts posting a message.
+* `CatapushFileUploadError.UPLOAD_FILE_TYPE_NOT_SUPPORTED` (54002), `UPLOAD_FILE_REJECTED` (54000) and `UPLOAD_FILE_NOT_READABLE` (54003), see "Send attachments" in the [Android](DOCUMENTATION_MULTIPLATFORM_SDK_ANDROID.md#send-attachments) and iOS guides.
 * UI: chat bubbles show every attachment the backend accepts: documents, spreadsheets, presentations, audio, video and other files get a row with an icon, the file name and the file size.
+* UI: outgoing messages show their sending state, and a "Retry" button when `SEND_FAILED` that sends the new `ChatListAction.OnMessageResend(message)`.
 
 #### Changed
 
+* `sendMessage(…)` copies the attachment into the SDK private storage when the message is queued: the app doesn't need to keep its file.
 * The media type of a sent attachment is the one the backend detects from the file content.
 * `UPLOAD_FILE_MAX_SIZE_EXCEEDED` (54001) is reported only for files bigger than 8 MB: a file of a type the backend doesn't accept was reported as too big.
+
+#### Fixed
+
+* A message could be sent twice after a reconnection: the SDK no longer repeats a send whose outcome is unknown.
 
 ### 1.0.0 (Pre-release)
 

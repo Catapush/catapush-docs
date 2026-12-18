@@ -33,7 +33,8 @@ The migration consists of one build-time change (artifact coordinates) and a sma
 | `init(…)` signature | drops the `ICatapushInitializer` and the trailing `Callback<Boolean>` parameters; init is now synchronous. The `ICatapushInitializer` is registered via the new `Catapush.setInitializer(…)` method when needed |
 | Message queries | callback-based and `Flowable`-returning queries are replaced by `kotlinx.coroutines` `Flow`s. `getMessagesWithoutChannelAsList(…)` / `getMessagesFromChannelAsList(…)` / `getMessagesWithoutChannelAsPagingDataFlowable(…)` / `getMessagesFromChannelAsPagingDataFlowable(…)` → unified `getMessages(scope, pageSize, channel)` returning `Flow<PagingData<CatapushMessage>>` |
 | Counts and channel list | callback-based `getChannelList(callback)`, `countMessages(callback)`, `countUnreadMessages(callback)` → `Flow`-returning equivalents (`getChannelList()`, `countMessages()`, `countUnreadMessages(channel?)`) |
-| Send and attachments | the dedicated `sendFile(…)` overloads are removed; attachments are now passed via the `attachmentUri` parameter of `sendMessage(…)` |
+| Send and attachments | the dedicated `sendFile(…)` overloads are removed; attachments are now passed via the `attachmentUri` parameter of `sendMessage(…)`, whose callback receives the stored message (`Callback<CatapushMessage>`) |
+| Event delegate | `ICatapushEventDelegate` includes `onMessageSendFailed(message, error)`, which every implementation must provide |
 | Wakeup data key | `Catapush.KEY_CATAPUSH_WAKEUP` → `ICatapush.KEY_CATAPUSH_WAKEUP` (relevant only if you have a custom `FirebaseMessagingService` or `HmsMessageService` that forwards wakeups to Catapush) |
 | Firebase Installation ID mode | if your manifest sets `firebase_messaging_installation_id_enabled=true` and you have a custom `FirebaseMessagingService`, it must also forward `onRegistered(installationId)` to `CatapushGms.handleFcmRegistered(installationId)`, otherwise `start()` fails with a `LibraryConfigurationException` |
 
@@ -299,7 +300,7 @@ A flat list of the public-API renames and signature changes you will encounter w
 | `Catapush.clean(callback)` | `Catapush.clearDataAndCredentials()` (synchronous) |
 | `Catapush.clearMessages(callback)` | `Catapush.deleteMessages()` (synchronous) |
 | `Catapush.deleteMessagesInChannel(callback, channel)` | `Catapush.deleteMessagesInChannel(channel)` (synchronous; argument order reversed) |
-| `Catapush.sendMessage(text, channel, originalMessageId, callback)` | `Catapush.sendMessage(message, subject?, channel?, inReplyToMessageId?, attachmentUri?, callback?)` |
+| `Catapush.sendMessage(text, channel, originalMessageId, callback)` | `Catapush.sendMessage(message, subject?, channel?, inReplyToMessageId?, attachmentUri?, callback?)`; the callback is a `Callback<CatapushMessage>` that receives the stored message (see "Send messages" in the integration guide) |
 | `Catapush.sendFile(path, message, channel, originalMessageId, callback)` / `sendFile(uri, …)` | `Catapush.sendMessage(message, …, attachmentUri = uri.toString(), …)` |
 | `Catapush.enableLog()` | `Catapush.enableLog(logger?)` (accepts an optional `ICatapushLogger`) |
 | `Catapush.KEY_CATAPUSH_WAKEUP` | `ICatapush.KEY_CATAPUSH_WAKEUP` (constant moved from the `Catapush` class to the `ICatapush` companion) |
