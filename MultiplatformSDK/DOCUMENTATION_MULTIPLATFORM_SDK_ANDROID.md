@@ -668,6 +668,8 @@ private fun ChatScreen() {
 }
 ```
 
+> **Important**: don't skip `LocalKamelConfig` (`io.kamel.image.config.LocalKamelConfig`, available through the `:ui` dependency). Kamel's default configuration can't read `content://` URIs, so the images sent with version 1.0.x of the SDK show an error placeholder instead of their preview. The received images are displayed anyway, which makes the missing configuration easy to overlook. If you host `ChatList` in a `Fragment` or in a `ComposeView`, provide it inside that `setContent { … }`: a value provided in another composition doesn't reach it.
+
 `rememberChatListState(channelId, …)` reads from `Catapush.getMessages(…)` internally, so no additional wiring is needed: messages flow into the list as they arrive and the composable handles paging, scroll position and read-receipt dispatch automatically.
 
 A complete working example — including file picker plumbing, FileProvider URIs and the dropdown menu that drives `Catapush.logout()` — is available in the sample app at [`androidApp/src/main/java/com/catapush/sdk/android/sample/MainActivity.kt`](https://github.com/Catapush/catapush-sdk-native/blob/main/androidApp/src/main/java/com/catapush/sdk/android/sample/MainActivity.kt).

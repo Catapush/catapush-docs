@@ -185,6 +185,24 @@ The mobile services constants are now plain Kotlin `object`s rather than Java-st
 
 The Multiplatform SDK also exposes a separate `Catapush.setNotificationIntentProvider(provider)` method that you can call **after** `init(…)` to replace the intent provider at runtime — useful when the destination `Activity` depends on app state that is not known at startup.
 
+If you use the optional `:ui` module, initialize it right after `Catapush.init(…)`:
+
+```kotlin
+CatapushUi.init()
+```
+
+Then provide its image loader configuration around the composables of the module, otherwise the previews of the images sent with version 1.0.x of the SDK can't be loaded:
+
+```kotlin
+setContent {
+    CompositionLocalProvider(LocalKamelConfig provides CatapushUi.kamelConfig) {
+        // ChatList, ConversationsList, …
+    }
+}
+```
+
+See [Optional UI module](DOCUMENTATION_MULTIPLATFORM_SDK_ANDROID.md#optional-ui-module-ui) in the Android integration guide for a complete example.
+
 ## 5. Update calls to `start()` and credential management
 
 `setUser(identifier, password)` is renamed to `setCredentials(identifier, password)`. The semantics are identical — the credentials are persisted in the secure store and reused on subsequent app launches.
